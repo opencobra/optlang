@@ -5,6 +5,12 @@ Next Release
 * report an unlimited matrix-interface timeout as None, so cloning a hybrid model onto GLPK does not apply a zero time limit
 * validate GLPK optimal MIP primal equalities and bounds, retry invalid solutions
   without presolve, and report undefined if the retry is still invalid
+* pickled and copied models now keep their configuration. Before, CPLEX models lost the
+  tolerances, `lp_method`, `qp_method`, and `solution_target`, GLPK models lost the
+  integrality tolerance, and CBC and SciPy models lost the whole configuration
+* pickled and copied models now also keep solver parameters that are not part of the
+  configuration, e.g., the number of threads in CPLEX: the numeric parameters set on the
+  underlying CPLEX or Gurobi problem and the GLPK control parameters
 
 1.9.1
 -----
