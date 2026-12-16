@@ -6,7 +6,7 @@ import os
 import pytest
 from swiglpk import glp_create_index, glp_create_prob, glp_get_num_cols, glp_get_num_rows, glp_read_lp
 
-from optlang.util import glpk_read_cplex, list_available_solvers, solve_with_glpsol
+from optlang.util import glpk_read_cplex, list_available_solvers, parse_expr, solve_with_glpsol
 
 
 TESTMODELPATH = os.path.join(os.path.dirname(__file__), 'data/model.lp')
@@ -114,3 +114,36 @@ def test_glpk_read_cplex():
     problem = glpk_read_cplex(TESTMODELPATH)
     assert glp_get_num_rows(problem) == 72
     assert glp_get_num_cols(problem) == 95
+
+
+def test_parse_expr_number_accepts_int_and_float():
+    assert float(parse_expr({"type": "Number", "value": 2})) == 2
+    assert float(parse_expr({"type": "Number", "value": 0.5})) == 0.5
+
+
+@pytest.mark.parametrize("value", ["2", "__import__('os').getcwd() and 2", True, None, [2]])
+def test_parse_expr_number_rejects_non_numeric(value):
+    with pytest.raises(ValueError):
+        parse_expr({"type": "Number", "value": value})
+
+
+def test_model_from_json_rejects_string_number():
+    from optlang.glpk_interface import Constraint, Model, Objective, Variable
+
+    x = Variable("x", lb=0, ub=10)
+    y = Variable("y", lb=0, ub=10)
+    model = Model(name="lp")
+    model.add([Constraint(x + y, ub=12, name="c1")])
+    model.objective = Objective(x + 2 * y, direction="max")
+    saved = model.to_json()
+    assert Model.from_json(saved).optimize() == "optimal"
+
+    def tamper(node):
+        if node.get("type") == "Number" and node.get("value") == 2:
+            node["value"] = "2"
+            return True
+        return any(tamper(arg) for arg in node.get("args", []))
+
+    assert tamper(saved["objective"]["expression"])
+    with pytest.raises(ValueError):
+        Model.from_json(saved)
