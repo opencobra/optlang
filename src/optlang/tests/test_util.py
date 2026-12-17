@@ -6,7 +6,8 @@ import os
 import pytest
 from swiglpk import glp_create_index, glp_create_prob, glp_get_num_cols, glp_get_num_rows, glp_read_lp
 
-from optlang.util import glpk_read_cplex, list_available_solvers, solve_with_glpsol
+from optlang import Constraint, Model, Objective, Variable
+from optlang.util import expr_to_json, glpk_read_cplex, list_available_solvers, parse_expr, solve_with_glpsol
 
 
 TESTMODELPATH = os.path.join(os.path.dirname(__file__), 'data/model.lp')
@@ -114,3 +115,59 @@ def test_glpk_read_cplex():
     problem = glpk_read_cplex(TESTMODELPATH)
     assert glp_get_num_rows(problem) == 72
     assert glp_get_num_cols(problem) == 95
+
+
+def _small_model_json():
+    x = Variable("x", lb=0, ub=10)
+    y = Variable("y", lb=0, ub=10)
+    model = Model(name="lp")
+    model.add([Constraint(x + y, ub=12, name="c1")])
+    model.objective = Objective(2 * x + y, direction="max")
+    return model.to_json()
+
+
+def _first_number(node):
+    if node["type"] == "Number":
+        return node
+    for arg in node.get("args", []):
+        found = _first_number(arg)
+        if found is not None:
+            return found
+    return None
+
+
+def test_parse_expr_json_roundtrip():
+    x = Variable("x")
+    y = Variable("y")
+    expr = 2 * x + 0.5 * y ** 2 + 3
+    parsed = parse_expr(expr_to_json(expr), {"x": x, "y": y})
+    assert (parsed - expr).expand() == 0
+
+
+def test_model_from_json_roundtrip():
+    model = Model.from_json(_small_model_json())
+    assert model.optimize() == "optimal"
+    assert model.objective.value == pytest.approx(22.0)
+
+
+@pytest.mark.parametrize("value", [
+    "2",
+    "__import__('os').system('exit 0') or 2",
+    True,
+    None,
+    [2],
+])
+def test_parse_expr_rejects_non_numeric_number_node(value):
+    with pytest.raises(ValueError):
+        parse_expr({"type": "Number", "value": value})
+
+
+def test_model_from_json_does_not_evaluate_strings(tmp_path):
+    marker = tmp_path / "executed"
+    doc = _small_model_json()
+    number = _first_number(doc["objective"]["expression"])
+    assert number is not None
+    number["value"] = "open(%r, 'w').close() or 2" % str(marker)
+    with pytest.raises(ValueError):
+        Model.from_json(doc)
+    assert not marker.exists()

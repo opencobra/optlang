@@ -266,7 +266,14 @@ def parse_expr(expr, local_dict=None):
         except KeyError:
             return symbolics.Symbol(expr["name"])
     elif expr["type"] == "Number":
-        return symbolics.sympify(expr["value"])
+        # expr_to_json only writes int or float here. Never pass a string to
+        # sympify, which would evaluate it as Python code.
+        value = expr["value"]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(
+                "Number node must hold an int or float, got %s" % type(value).__name__
+            )
+        return symbolics.sympify(value)
     else:
         raise NotImplementedError(expr["type"] + " is not implemented")
 
