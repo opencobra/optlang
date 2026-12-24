@@ -233,6 +233,22 @@ class ModelTestCase(abstract_test_cases.AbstractModelTestCase):
         self.assertEqual(glp_find_col(self.model.problem, var.name), 0)
         self.assertEqual(var.problem, None)
 
+    def test_glpk_remove_variable_from_objective(self):
+        x = self.interface.Variable("x", lb=0, ub=10)
+        y = self.interface.Variable("y", lb=0, ub=10)
+        model = self.interface.Model()
+        model.add(self.interface.Constraint(x + y, ub=4, name="c1"))
+        model.objective = self.interface.Objective(3 * x + 2 * y, direction="max")
+        model.remove(x)
+        model.update()
+
+        self.assertEqual(model.objective.variables, {y})
+        self.assertEqual((model.objective.expression - 2.0 * y).expand() - 0, 0)
+
+        cloned = self.interface.Model.clone(model)
+        self.assertEqual(cloned.optimize(), "optimal")
+        self.assertAlmostEqual(cloned.objective.value, 8.0)
+
     def test_add_constraints(self):
         x = self.interface.Variable('x', lb=0, ub=1, type='binary')
         y = self.interface.Variable('y', lb=-181133.3, ub=12000., type='continuous')
