@@ -776,6 +776,9 @@ class Model(interface.Model, metaclass=inheritdocstring):
                 del self._variables_to_constraints_mapping[variable.name]
                 variable.problem = None
 
+            if self._objective is not None:
+                self._objective._expression_expired = True
+
     def _add_constraints(self, constraints, sloppy=False):
         super(Model, self)._add_constraints(constraints, sloppy=sloppy)
         for constraint in constraints:
